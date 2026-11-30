@@ -8,11 +8,15 @@ import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.provider.MediaStore
 import android.util.Base64
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.GeolocationPermissions
 import android.webkit.JavascriptInterface
@@ -21,6 +25,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.webkit.WebViewAssetLoader
 import java.io.File
@@ -31,11 +36,26 @@ import java.io.IOException
  * - Serves bundled files from https://appassets.androidplatform.net/assets/
  * - Caches satellite tiles on the controller so the map works offline on site
  * - Saves exported KMZ files to Download/Inspect4D for DJI Pilot 2 to import
+ * - Smart 3D Scan: streams drone telemetry to the page and shows live video behind it for AR
  */
 class MainActivity : Activity() {
 
     private lateinit var web: WebView
     private lateinit var tiles: TileCache
+    private lateinit var video: ArVideo
+    private val main = Handler(Looper.getMainLooper())
+    private var telemetryDirty = true
+
+    /** Sends drone telemetry to the page at most 10 times a second. */
+    private val telemetryPump = object : Runnable {
+        override fun run() {
+            if (telemetryDirty) {
+                telemetryDirty = false
+                js("window.onDrone && window.onDrone(${DroneLink.toJson()})")
+            }
+            main.postDelayed(this, 100)
+        }
+    }
     private var pendingGeoOrigin: String? = null
     private var pendingGeoCallback: GeolocationPermissions.Callback? = null
 
@@ -52,8 +72,15 @@ class MainActivity : Activity() {
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
             .build()
 
+        // Live video sits underneath; the page is drawn on top with a transparent background
+        video = ArVideo(this) { w, h -> js("window.onVideoSize && window.onVideoSize($w, $h)") }
         web = WebView(this)
-        setContentView(web)
+        web.setBackgroundColor(Color.TRANSPARENT)
+        val root = FrameLayout(this)
+        root.setBackgroundColor(Color.BLACK)
+        root.addView(video.view, FrameLayout.LayoutParams(1, 1))
+        root.addView(web, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        setContentView(root)
         web.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true          // autosave of the current plan
@@ -66,6 +93,10 @@ class MainActivity : Activity() {
         web.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
                 assets.shouldInterceptRequest(request.url) ?: tiles.intercept(request)
+
+            override fun onPageFinished(view: WebView, url: String) {
+                telemetryDirty = true
+            }
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 if (request.url.host == ASSET_HOST) return false
@@ -131,6 +162,23 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun clearCache() = tiles.clear()
+
+        @JavascriptInterface
+        fun droneState(): String = DroneLink.toJson()
+
+        @JavascriptInterface
+        fun showVideo(on: Boolean) {
+            runOnUiThread { video.show(on) }
+        }
+
+        @JavascriptInterface
+        fun setVideoRect(left: Int, top: Int, width: Int, height: Int) {
+            runOnUiThread { video.setRect(left, top, width, height) }
+        }
+    }
+
+    private fun js(code: String) {
+        main.post { web.evaluateJavascript(code, null) }
     }
 
     private fun cleanName(name: String): String {
@@ -173,9 +221,15 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         web.onResume()
+        DroneLink.onChange = { telemetryDirty = true }
+        telemetryDirty = true
+        main.removeCallbacks(telemetryPump)
+        main.post(telemetryPump)
     }
 
     override fun onPause() {
+        DroneLink.onChange = null
+        main.removeCallbacks(telemetryPump)
         web.onPause()
         super.onPause()
     }
