@@ -65,14 +65,6 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid 
 .vtx{width:14px;height:14px;border-radius:50%;background:var(--accent);border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
 .startpin{width:22px;height:22px;border-radius:50%;background:#fff;color:#111;border:3px solid var(--accent);font:700 11px var(--font);display:grid;place-items:center}
 .hidden{display:none}
-.dronecard{border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px;margin:8px 0 4px;background:var(--field)}
-.dronecard b{color:var(--ink)}
-.dronecard .ok{color:#14915A}
-#arview{position:absolute;inset:0;z-index:900;background:transparent}
-#ar-canvas{position:absolute;pointer-events:none}
-.arhud{position:absolute;left:10px;bottom:10px;z-index:2;background:rgba(0,0,0,.6);color:#fff;font:600 13px var(--num);padding:6px 10px;border-radius:7px;max-width:calc(100% - 20px)}
-html.ar-on,html.ar-on body{background:transparent}
-html.ar-on #map,html.ar-on .mapbar{visibility:hidden}
 #view3d{position:absolute;inset:0;z-index:1100;background:var(--bg)}
 #v3-canvas{position:absolute;inset:0}
 #v3-canvas canvas{display:block;width:100%;height:100%;cursor:grab}
@@ -114,18 +106,10 @@ html.ar-on #map,html.ar-on .mapbar{visibility:hidden}
 
   <label>Mission name<input type="text" id="name" value="Site survey"></label>
 
-  <h2>Mode</h2>
-  <div class="seg" role="group" aria-label="Mode">
-    <button id="a-map" aria-pressed="true">Map Plan</button>
-    <button id="a-scan" aria-pressed="false">Smart 3D Scan</button>
-  </div>
-
-  <div id="mtype">
-    <h2>Mission type</h2>
-    <div class="seg" role="group" aria-label="Mission type">
-      <button id="m-grid" aria-pressed="true">Area grid</button>
-      <button id="m-orbit" aria-pressed="false">Orbit</button>
-    </div>
+  <h2>Mission type</h2>
+  <div class="seg" role="group" aria-label="Mission type">
+    <button id="m-grid" aria-pressed="true">Area grid</button>
+    <button id="m-orbit" aria-pressed="false">Orbit</button>
   </div>
 
   <!-- GRID -->
@@ -147,22 +131,9 @@ html.ar-on #map,html.ar-on .mapbar{visibility:hidden}
     <p class="hint">For 3D building models, use crosshatch with a pitch around −60°.</p>
   </div>
 
-  <!-- SMART 3D SCAN: find the center with the drone -->
-  <div id="scan-panel" class="hidden">
-    <p class="hint">Use the drone to find the structure’s true center, then check the orbit against the live camera.</p>
-    <div class="dronecard" id="drone-status">Drone features work in the Inspect4D app on the controller.</div>
-    <h2>1. Find the center</h2>
-    <p class="hint"><b>Quick:</b> put the crosshair on the base of the structure, or hover straight above it with the camera pointing down, then tap Mark base.</p>
-    <div class="row"><button class="btn" id="sc-base" disabled>Mark base</button></div>
-    <p class="hint"><b>Most accurate:</b> from two spots at least 30° apart around the structure, put the crosshair on it and tap Sight. This doesn’t need level ground and also measures the height of the point you aimed at.</p>
-    <div class="row"><button class="btn" id="sc-s1" disabled>Sight 1</button><button class="btn" id="sc-s2" disabled>Sight 2</button></div>
-    <p class="hint" id="sc-msg"></p>
-    <div class="row hidden" id="sc-height-row"><button class="btn" id="sc-height">Use as structure height</button></div>
-  </div>
-
   <!-- ORBIT -->
   <div id="orbit-panel" class="hidden">
-    <p class="hint" id="o-hint">Tap the map on the structure to set the orbit center. Drag to adjust. Use for cell towers and single buildings.</p>
+    <p class="hint">Tap the map on the structure to set the orbit center. Drag to adjust. Use for cell towers and single buildings.</p>
     <div class="row"><button class="btn" id="clear-o">Clear center</button></div>
     <h2>Orbit settings</h2>
     <div class="grid2">
@@ -183,17 +154,6 @@ html.ar-on #map,html.ar-on .mapbar{visibility:hidden}
     </div>
   </div>
 
-  <!-- SMART 3D SCAN: AR check -->
-  <div id="scan-ar" class="hidden">
-    <h2>2. Check it in the camera</h2>
-    <p class="hint">See the orbit and the center over the live video and look for anything the path would hit. Changes to the orbit settings show up straight away.</p>
-    <div class="row"><button class="btn" id="sc-ar" disabled>Open AR camera</button></div>
-    <div class="grid2" style="margin-top:10px">
-      <label>AR heading trim (°)<input type="number" id="ar-yaw" value="0" step="0.5"></label>
-      <label>AR field of view (°)<input type="number" id="ar-fov" value="70.3" step="0.5" min="20" max="120"></label>
-    </div>
-    <p class="hint">If the overlay sits to one side of the real structure, nudge the heading trim. If it looks too big or too small, adjust the field of view. Keep the camera at 1× zoom. Fly the mission from the same takeoff spot you use now, because heights are measured from takeoff.</p>
-  </div>
 
   <h2>Safety</h2>
   <div class="grid2">
@@ -229,12 +189,6 @@ html.ar-on #map,html.ar-on .mapbar{visibility:hidden}
     <button class="btn" id="locate">My location</button>
     <button class="btn" id="basemap">Street map</button>
     <button class="btn" id="btn3d">3D view</button>
-    <button class="btn hidden" id="btnar">AR camera</button>
-  </div>
-  <div id="arview" class="hidden">
-    <canvas id="ar-canvas"></canvas>
-    <div class="v3bar"><button class="btn" id="ar-close">Back to map</button></div>
-    <div class="arhud" id="ar-hud">Waiting for drone position…</div>
   </div>
   <div id="view3d" class="hidden">
     <div id="v3-canvas"></div>
@@ -365,49 +319,6 @@ function planOrbit(center, p, drone){
   });
   const speed = Math.min(p.speed, drone.maxSpeed);
   return finishPlan({kind:"orbit", wps, photos:N*rings, speed, gsd:fp.gsd, perRing:N, radius:p.radius, obj:p.obj, rings, step:360/N, notes:[]}, P, drone);
-}
-
-/* ===== Smart 3D Scan math ===== */
-/* Camera model for AR. Yaw: degrees from north, clockwise. Pitch: degrees, negative = down.
-   Local frame: x east, y north, z up (metres). */
-function camModel(yawDeg, pitchDeg, rollDeg, W, H, hfovDeg){
-  const y=yawDeg*D2R, p=pitchDeg*D2R, r=rollDeg*D2R;
-  const f=[Math.sin(y)*Math.cos(p), Math.cos(y)*Math.cos(p), Math.sin(p)];
-  const r0=[Math.cos(y), -Math.sin(y), 0];
-  const u0=[-Math.sin(y)*Math.sin(p), -Math.cos(y)*Math.sin(p), Math.cos(p)];
-  const cr=Math.cos(r), sr=Math.sin(r);
-  const R=[0,1,2].map(i=>r0[i]*cr - u0[i]*sr), U=[0,1,2].map(i=>u0[i]*cr + r0[i]*sr);
-  const fpx=(W/2)/Math.tan(hfovDeg*D2R/2);
-  return {
-    cam: (e,n,u)=>({ x:e*R[0]+n*R[1]+u*R[2], y:e*U[0]+n*U[1]+u*U[2], z:e*f[0]+n*f[1]+u*f[2] }),
-    scr: c=>({ x:clamp(W/2+fpx*c.x/c.z,-1e5,1e5), y:clamp(H/2-fpx*c.y/c.z,-1e5,1e5) })
-  };
-}
-
-/* Where the crosshair meets level ground at takeoff height */
-function groundPoint(d, yawDeg, pitchDeg){
-  if (!(d.alt > 1)) return { error:"Take off and climb above the base of the structure first." };
-  if (pitchDeg > -5) return { error:"Tilt the camera down until the crosshair is on the base of the structure." };
-  const dist = d.alt/Math.tan(-pitchDeg*D2R);
-  if (dist > 400) return { error:"That point is too far away to mark accurately. Fly closer." };
-  const P = makeProj(d);
-  return { ...P.inv({ x:dist*Math.sin(yawDeg*D2R), y:dist*Math.cos(yawDeg*D2R) }), dist };
-}
-
-/* Center from two sightings: where the two horizontal sight lines cross.
-   Also estimates the height of the point the crosshair was on. */
-function intersectSightings(s1, s2){
-  const P=makeProj(s1), o2=P.fwd(s2), a1=s1.yaw*D2R, a2=s2.yaw*D2R;
-  const d1={x:Math.sin(a1),y:Math.cos(a1)}, d2={x:Math.sin(a2),y:Math.cos(a2)};
-  const den = d1.x*d2.y - d1.y*d2.x;
-  const angle = Math.asin(clamp(Math.abs(den),0,1))/D2R;
-  if (Math.abs(den) < Math.sin(20*D2R)) return { error:`The two sightings are only ${Math.round(angle)}° apart. Move further around the structure (30° or more) and sight again.` };
-  const t1=(o2.x*d2.y - o2.y*d2.x)/den, t2=(o2.x*d1.y - o2.y*d1.x)/den;
-  if (t1<=0 || t2<=0) return { error:"The two sight lines don’t meet in front of the camera. Check the crosshair was on the structure both times." };
-  if (t1>800 || t2>800) return { error:"The structure is too far from where you sighted it. Fly closer and sight again." };
-  const c = P.inv({ x:t1*d1.x, y:t1*d1.y });
-  const h = ((s1.alt + t1*Math.tan(s1.pitch*D2R)) + (s2.alt + t2*Math.tan(s2.pitch*D2R)))/2;
-  return { ...c, h, angle, t1, t2 };
 }
 
 /* Every photo position with its heading and gimbal pitch (for the 3D view) */
@@ -666,7 +577,7 @@ function update(){
   const st = $("stats"), warns = [];
   if (!plan){
     st.innerHTML = `<div class="stat" style="grid-column:span 3;border:0"><span>${state.mode==="grid" ? "Place at least 3 corners on the map to see the route." : "Tap the map to set the orbit center."}</span></div>`;
-    $("warns").innerHTML = ""; $("export").disabled = true; queue3D(); refreshScan(); return;
+    $("warns").innerHTML = ""; $("export").disabled = true; queue3D(); return;
   }
   const cells = plan.kind==="grid"
     ? [[`${plan.gsd.toFixed(2)} cm`,"GSD per pixel"],[plan.photos,"photos"],[plan.lines,"flight lines"],
@@ -687,7 +598,7 @@ function update(){
   if (plan.wps.length > 1000) warns.push(`${plan.wps.length} waypoints is a lot. Consider splitting the area.`);
   $("warns").innerHTML = warns.map(w=>`<li>${w}</li>`).join("");
   $("export").disabled = false;
-  queue3D(); refreshScan();
+  queue3D();
 }
 
 /* ===== 3D view ===== */
@@ -867,26 +778,10 @@ $("g-auto").onclick = ()=>{ $("g-angle").value = longestEdgeBearing(state.poly.m
 
 function setMode(m){
   state.mode = m;
-  if (state.app !== "scan") state.mapMode = m;
   $("m-grid").setAttribute("aria-pressed", m==="grid"); $("m-orbit").setAttribute("aria-pressed", m==="orbit");
   $("grid-panel").classList.toggle("hidden", m!=="grid"); $("orbit-panel").classList.toggle("hidden", m!=="orbit");
   renderEdit(); update();
 }
-function setApp(a){
-  state.app = a;
-  $("a-map").setAttribute("aria-pressed", a==="map"); $("a-scan").setAttribute("aria-pressed", a==="scan");
-  $("mtype").classList.toggle("hidden", a==="scan");
-  $("scan-panel").classList.toggle("hidden", a!=="scan"); $("scan-ar").classList.toggle("hidden", a!=="scan");
-  $("btnar").classList.toggle("hidden", !(a==="scan" && IN_APP));
-  $("o-hint").textContent = a==="scan"
-    ? "You can also tap the map to place the center, or drag it to fine-tune."
-    : "Tap the map on the structure to set the orbit center. Drag to adjust. Use for cell towers and single buildings.";
-  if (a!=="scan" && AR.open) closeAR();
-  setMode(a==="scan" ? "orbit" : (state.mapMode || "grid"));
-  renderDrone();
-}
-$("a-map").onclick = ()=>setApp("map");
-$("a-scan").onclick = ()=>setApp("scan");
 $("m-grid").onclick = ()=>setMode("grid");
 $("m-orbit").onclick = ()=>setMode("orbit");
 $("o-gmode").onchange = ()=>{ const aim=$("o-gmode").value==="aim"; $("o-aim-l").classList.toggle("hidden",!aim); $("o-pitch-l").classList.toggle("hidden",aim); update(); };
@@ -936,7 +831,7 @@ function saveState(){
     const fields = {};
     document.querySelectorAll("aside input, aside select").forEach(el=>{ fields[el.id] = el.type==="checkbox" ? el.checked : el.value; });
     const c = map.getCenter();
-    localStorage.setItem(SAVE_KEY, JSON.stringify({ app:state.app, mapMode:state.mapMode, mode:state.mode, poly:state.poly.map(p=>[p.lat,p.lng]),
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ mode:state.mode, poly:state.poly.map(p=>[p.lat,p.lng]),
       center: state.center ? [state.center.lat, state.center.lng] : null, fields, view:[c.lat, c.lng, map.getZoom()] }));
   } catch {}
 }
@@ -950,8 +845,7 @@ function loadState(){
     if (s.view) map.setView([s.view[0], s.view[1]], s.view[2]);
     const aim = $("o-gmode").value==="aim"; $("o-aim-l").classList.toggle("hidden",!aim); $("o-pitch-l").classList.toggle("hidden",aim);
     restoring = false;
-    state.mapMode = s.mapMode || (s.mode==="orbit" ? "orbit" : "grid");
-    setApp(s.app==="scan" ? "scan" : "map");
+    setMode(s.mode==="orbit" ? "orbit" : "grid");
     return true;
   } catch { restoring = false; return false; }
 }
@@ -991,170 +885,6 @@ if (IN_APP){
   $("off-clear").onclick = ()=>{ if (confirm("Delete all saved map imagery from the controller?")){ window.Android.clearCache(); $("off-status").textContent = cacheInfo(); } };
 }
 
-/* ===== Smart 3D Scan: drone link, center finding, AR ===== */
-state.app = "map"; state.drone = null; state.sights = [null, null];
-const AR = { open:false, vw:1920, vh:1080 };
-const AR_ROUTE = "#3BE3FF", AR_CENTER = "#FF7A2E";
-
-function droneReady(){ const d=state.drone; return !!(d && d.conn && isFinite(d.lat) && isFinite(d.lng) && isFinite(d.alt)); }
-function distToCenter(){
-  const d=state.drone; if (!state.center || !droneReady()) return null;
-  const q=makeProj(d).fwd({lat:state.center.lat, lng:state.center.lng}); return Math.hypot(q.x,q.y);
-}
-function renderDrone(){
-  const el=$("drone-status"), d=state.drone; let html;
-  if (!IN_APP) html = "Drone features work in the Inspect4D app on the controller. Here you can place the center on the map.";
-  else if (!d) html = "Starting the DJI SDK…";
-  else if (d.sdk==="error") html = `<b>DJI SDK not registered.</b> ${esc(d.err||"")} Check the app key, and connect the controller to the internet the first time.`;
-  else if (d.sdk!=="registered") html = "Registering with DJI…";
-  else if (!d.conn) html = "<b>No drone connected.</b> Close DJI Pilot 2, power on the drone, then reopen this app.";
-  else {
-    const dc = distToCenter();
-    html = `<b class="ok">● Connected</b> · GPS ${d.sats ?? "–"} sats · ${isFinite(d.alt) ? d.alt.toFixed(1)+" m above takeoff" : "no altitude yet"}`
-         + ` · gimbal ${isFinite(d.gpitch) ? Math.round(d.gpitch)+"°" : "–"}` + (dc!=null ? ` · ${Math.round(dc)} m to center` : "");
-    if (d.sats!=null && d.sats < 10) html += "<br>Weak GPS. Wait for at least 10 satellites before marking the center.";
-  }
-  el.innerHTML = html;
-  const ok = droneReady() && isFinite(state.drone.gyaw) && isFinite(state.drone.gpitch);
-  ["sc-base","sc-s1","sc-s2"].forEach(id=>{ $(id).disabled = !ok; });
-  $("sc-ar").disabled = !IN_APP;
-}
-function scMsg(t){ $("sc-msg").textContent = t || ""; }
-function aimYaw(){ return state.drone.gyaw + num("ar-yaw",0); }
-function setCenter(ll, msg){
-  state.center = L.latLng(ll.lat, ll.lng);
-  renderEdit(); update(); scMsg(msg);
-  if (!map.getBounds().contains(state.center)) map.panTo(state.center);
-}
-
-$("sc-base").onclick = ()=>{
-  if (!droneReady()) return;
-  const g = groundPoint(state.drone, aimYaw(), state.drone.gpitch);
-  if (g.error){ scMsg(g.error); return; }
-  setCenter(g, g.dist < 2 ? "Center set directly below the drone."
-    : `Center marked ${Math.round(g.dist)} m from the drone. Accuracy depends on the ground there being level with the takeoff point.`);
-};
-function sight(i){
-  if (!droneReady()) return;
-  const d = state.drone;
-  state.sights[i] = { lat:d.lat, lng:d.lng, alt:d.alt, yaw:aimYaw(), pitch:d.gpitch };
-  $("sc-s"+(i+1)).textContent = `Sight ${i+1} ✓`;
-  if (!(state.sights[0] && state.sights[1])){
-    scMsg(`Sight ${i+1} saved. Now fly to a second spot at least 30° around the structure, put the crosshair on it, and tap Sight ${2-i}.`);
-    return;
-  }
-  const r = intersectSightings(state.sights[0], state.sights[1]);
-  if (r.error){ scMsg(r.error); $("sc-height-row").classList.add("hidden"); return; }
-  state.sightH = r.h;
-  setCenter(r, `Center found from two sightings ${Math.round(r.angle)}° apart. The point you aimed at is about ${r.h.toFixed(1)} m above takeoff.`);
-  $("sc-height-row").classList.toggle("hidden", !(r.h > 1));
-}
-$("sc-s1").onclick = ()=>sight(0);
-$("sc-s2").onclick = ()=>sight(1);
-$("sc-height").onclick = ()=>{
-  if (!(state.sightH > 1)) return;
-  $("o-height").value = Math.round(state.sightH*10)/10;
-  renderEdit(); update();
-  scMsg(`Structure height set to ${$("o-height").value} m. Set the highest ring a few metres above it if you want to see the top.`);
-};
-
-/* AR camera view: the native video sits behind the transparent page and this canvas draws on top of it */
-function arLayout(){
-  const box=$("arview").getBoundingClientRect(); if (!box.width || !box.height) return;
-  const a=AR.vw/AR.vh; let w=box.width, h=w/a; if (h>box.height){ h=box.height; w=h*a; }
-  const x=box.left+(box.width-w)/2, y=box.top+(box.height-h)/2, dpr=window.devicePixelRatio||1, c=$("ar-canvas");
-  Object.assign(c.style, { left:(x-box.left)+"px", top:(y-box.top)+"px", width:w+"px", height:h+"px" });
-  c.width=Math.round(w*dpr); c.height=Math.round(h*dpr);
-  try { window.Android.setVideoRect(Math.round(x*dpr), Math.round(y*dpr), Math.round(w*dpr), Math.round(h*dpr)); } catch {}
-  drawAR();
-}
-function openAR(){
-  if (!IN_APP) return;
-  AR.open=true; document.documentElement.classList.add("ar-on"); $("arview").classList.remove("hidden");
-  try { window.Android.showVideo(true); } catch {}
-  arLayout();
-}
-function closeAR(){
-  AR.open=false; document.documentElement.classList.remove("ar-on"); $("arview").classList.add("hidden");
-  try { window.Android.showVideo(false); } catch {}
-  setTimeout(()=>map.invalidateSize(), 0);
-}
-$("sc-ar").onclick = openAR; $("btnar").onclick = openAR; $("ar-close").onclick = closeAR;
-new ResizeObserver(()=>{ if (AR.open) arLayout(); }).observe($("arview"));
-
-/* Draw a 3D polyline, clipping the parts behind the camera */
-function strokePath(ctx, m, pts, color, w, k){
-  const NEAR=0.5, segs=[]; let cur=null;
-  for (let i=0;i<pts.length-1;i++){
-    let a=pts[i], b=pts[i+1];
-    if (a.z<NEAR && b.z<NEAR){ cur=null; continue; }
-    let cutA=false, cutB=false;
-    if (a.z<NEAR){ const t=(NEAR-a.z)/(b.z-a.z); a={x:a.x+(b.x-a.x)*t, y:a.y+(b.y-a.y)*t, z:NEAR}; cutA=true; }
-    else if (b.z<NEAR){ const t=(NEAR-b.z)/(a.z-b.z); b={x:b.x+(a.x-b.x)*t, y:b.y+(a.y-b.y)*t, z:NEAR}; cutB=true; }
-    const A=m.scr(a), B=m.scr(b);
-    if (!cur || cutA){ cur=[A]; segs.push(cur); }
-    cur.push(B); if (cutB) cur=null;
-  }
-  ctx.lineJoin="round"; ctx.lineCap="round";
-  [["rgba(0,0,0,.55)", w+3], [color, w]].forEach(([style,width])=>{
-    ctx.strokeStyle=style; ctx.lineWidth=width*k; ctx.beginPath();
-    segs.forEach(sg=>{ ctx.moveTo(sg[0].x,sg[0].y); for (let j=1;j<sg.length;j++) ctx.lineTo(sg[j].x,sg[j].y); });
-    ctx.stroke();
-  });
-}
-function arLabel(ctx, x, y, text, color, k){
-  ctx.font=`700 ${12*k}px Barlow, system-ui, sans-serif`; const w=ctx.measureText(text).width+10*k;
-  ctx.fillStyle="rgba(0,0,0,.65)"; ctx.fillRect(x-w/2, y-22*k, w, 18*k);
-  ctx.fillStyle=color; ctx.textAlign="center"; ctx.textBaseline="middle"; ctx.fillText(text, x, y-13*k);
-}
-function drawAR(){
-  if (!AR.open) return;
-  const c=$("ar-canvas"), ctx=c.getContext("2d"), W=c.width, H=c.height, k=window.devicePixelRatio||1;
-  if (!W || !H) return;
-  ctx.clearRect(0,0,W,H);
-  // Crosshair for aiming
-  [["rgba(0,0,0,.6)",3.5],["#fff",1.5]].forEach(([col,lw])=>{
-    ctx.strokeStyle=col; ctx.lineWidth=lw*k; ctx.beginPath();
-    [[-1,0],[1,0],[0,-1],[0,1]].forEach(([dx,dy])=>{ ctx.moveTo(W/2+dx*5*k, H/2+dy*5*k); ctx.lineTo(W/2+dx*18*k, H/2+dy*18*k); });
-    ctx.stroke();
-  });
-  const d=state.drone, hud=$("ar-hud");
-  if (!droneReady() || !isFinite(d.gyaw) || !isFinite(d.gpitch)){
-    hud.textContent = d && d.conn===false ? "No drone connected" : "Waiting for drone position…"; return;
-  }
-  const m=camModel(aimYaw(), d.gpitch, isFinite(d.groll)?d.groll:0, W, H, clamp(num("ar-fov",70.3),20,120));
-  const P=makeProj({lat:d.lat, lng:d.lng}), toC=(ll,alt)=>{ const q=P.fwd(ll); return m.cam(q.x, q.y, alt-d.alt); };
-
-  if (state.center){
-    const ctr={lat:state.center.lat, lng:state.center.lng}, CP=makeProj(ctr);
-    const Hs=Math.max(1,num("o-height",50)), R=Math.max(0.5,num("o-obj",3));
-    const ring=[]; for (let i=0;i<=36;i++){ const a=i*10*D2R; ring.push(toC(CP.inv({x:R*Math.sin(a), y:R*Math.cos(a)}), 0)); }
-    strokePath(ctx, m, ring, AR_CENTER, 2.5, k);
-    strokePath(ctx, m, [toC(ctr,0), toC(ctr,Hs)], AR_CENTER, 4, k);
-    const top=toC(ctr,Hs), base=toC(ctr,0);
-    if (top.z>0.5){ const s=m.scr(top); arLabel(ctx, s.x, s.y, `CENTER · ${Hs} m`, AR_CENTER, k); }
-    else if (base.z>0.5){ const s=m.scr(base); arLabel(ctx, s.x, s.y, "CENTER", AR_CENTER, k); }
-  }
-  if (state.plan){
-    const pts=state.plan.wps.map(w=>toC(w,w.alt));
-    strokePath(ctx, m, pts, AR_ROUTE, 2.5, k);
-    pts.forEach((p,i)=>{
-      if (p.z<0.5) return; const s=m.scr(p); if (s.x<-20||s.y<-20||s.x>W+20||s.y>H+20) return;
-      ctx.beginPath(); ctx.arc(s.x, s.y, (i===0?5:3)*k, 0, Math.PI*2);
-      ctx.fillStyle=i===0?AR_CENTER:"#fff"; ctx.fill(); ctx.lineWidth=1.5*k; ctx.strokeStyle="rgba(0,0,0,.7)"; ctx.stroke();
-      if (i===0) arLabel(ctx, s.x+34*k, s.y+11*k, "START", "#fff", k);
-    });
-  }
-  const dc=distToCenter();
-  hud.textContent = `Alt ${d.alt.toFixed(1)} m · Gimbal ${Math.round(d.gpitch)}° · Heading ${Math.round(((aimYaw()%360)+360)%360)}°`
-    + (dc!=null ? ` · ${Math.round(dc)} m to center` : " · No center yet");
-}
-function refreshScan(){ if (state.app==="scan") renderDrone(); if (AR.open) drawAR(); }
-
-/* Called by the Android app */
-window.onDrone = d => { state.drone = d; if (state.app==="scan") renderDrone(); if (AR.open) drawAR(); };
-window.onVideoSize = (w,h) => { if (w>0 && h>0){ AR.vw=w; AR.vh=h; if (AR.open) arLayout(); } };
-if (IN_APP && window.Android.droneState){ try { state.drone = JSON.parse(window.Android.droneState()); } catch {} }
 
 if (!loadState()) update();
 </script>
