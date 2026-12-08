@@ -191,6 +191,28 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun droneState(): String = DroneLink.toJson()
+
+        // Mission control. Each call returns at once; progress and results arrive through window.onDrone.
+        @JavascriptInterface
+        fun uploadMission(base64: String, planKey: String) {
+            val bytes = try { Base64.decode(base64, Base64.DEFAULT) } catch (_: Exception) { return }
+            runOnUiThread { if (DroneLink.isConnected()) MissionLink.upload(File(filesDir, "missions"), bytes, planKey) }
+        }
+
+        @JavascriptInterface
+        fun startMission() { runOnUiThread { if (DroneLink.isConnected()) MissionLink.start() } }
+
+        @JavascriptInterface
+        fun pauseMission() { runOnUiThread { if (DroneLink.isConnected()) MissionLink.pause() } }
+
+        @JavascriptInterface
+        fun resumeMission() { runOnUiThread { if (DroneLink.isConnected()) MissionLink.resume() } }
+
+        @JavascriptInterface
+        fun stopMission() { runOnUiThread { if (DroneLink.isConnected()) MissionLink.stop() } }
+
+        @JavascriptInterface
+        fun goHome() { runOnUiThread { if (DroneLink.isConnected()) MissionLink.goHome() } }
     }
 
     private fun js(code: String) {

@@ -39,11 +39,20 @@ Use this when the map imagery doesn't line up with the real structure.
 
 **If the app ever closes unexpectedly**, the next launch shows a report. Tap **Save report** (it goes to `Download/Inspect4D`) and send it to your developer. If the DJI SDK itself crashes while loading, drone features turn off for that version so the planner keeps working.
 
+## Flying the mission from this app
+Instead of saving a KMZ for Pilot 2, you can fly the plan directly from Inspect4D (DJI Pilot 2 must be closed).
+1. Plan the mission, then tap **Connect drone** in **Fly from this app** (bottom of the side panel).
+2. Tap **Upload to drone**. Wait for "Mission uploaded".
+3. Tap **Start**. The app checks GPS, battery and distance to the route, and asks you to confirm. From the ground, the drone takes off, climbs to the safe takeoff height, and flies the route.
+4. While flying, a bar on the map shows progress and battery, with **Pause / Resume**, **Stop** (hover in place) and **Return home**. The pause button on the controller also pauses the mission.
+5. If you change the plan after uploading, Start is blocked until you upload again.
+
 ## Project layout
 - `app/src/main/assets/index.html`: the planner itself (same code as the desktop HTML, with libraries and fonts bundled for offline use)
 - `app/src/main/java/.../MainActivity.kt`: hosts the planner, saves KMZ files, location permission
 - `app/src/main/java/.../TileCache.kt`: stores map tiles on the controller for offline use
 - `app/src/main/java/.../DroneLink.kt`: DJI Mobile SDK v5.21.0 connection, started by the Connect drone button
+- `app/src/main/java/.../MissionLink.kt`: upload, start, pause, resume, stop and return home (DJI waypoint mission manager)
 - `app/src/main/java/.../SdkGuard.kt`, `CrashLog.kt`: keep the app usable if the SDK crashes, and report why
 - `app/src/main/java/.../PlannerApp.kt`, `UsbAttachActivity.kt`: SDK loading and the USB link, as in DJI's sample
 - `keystore/inspect4d.jks`: fixed signing key so new builds install over old ones (keep the repository private)

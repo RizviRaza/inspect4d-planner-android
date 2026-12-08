@@ -69,6 +69,17 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid 
 .dronecard{border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px;margin:8px 0 4px;background:var(--field)}
 .dronecard b{color:var(--ink)}
 .dronecard .ok{color:#14915A}
+.flygrid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
+.flygrid .btn{min-height:44px;font-weight:600}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn.go{background:#14915A;border-color:#14915A;color:#fff}
+.btn.halt{background:#C62828;border-color:#C62828;color:#fff}
+.hint.err{color:var(--warn);background:var(--warn-bg);padding:6px 9px;border-radius:7px}
+#flybar{position:absolute;left:10px;right:10px;bottom:calc(26px + env(safe-area-inset-bottom,0px));z-index:600;display:flex;gap:6px;align-items:center;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 8px;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+#flybar.hidden{display:none}
+#fb-text{flex:1;min-width:140px;font:600 13px var(--num)}
+#flybar .btn{min-height:40px;font-weight:600}
+.dronepin{width:18px;height:18px;border-radius:50%;background:#1B2733;border:3px solid #fff;box-shadow:0 0 0 2px #1B2733,0 1px 4px rgba(0,0,0,.5)}
 #view3d{position:absolute;inset:0;z-index:1100;background:var(--bg)}
 #v3-canvas{position:absolute;inset:0}
 #v3-canvas canvas{display:block;width:100%;height:100%;cursor:grab}
@@ -196,6 +207,22 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid 
   <ul class="warns" id="warns"></ul>
   <button class="btn primary" id="export" disabled>Download KMZ</button>
   <p class="foot" id="foot">In DJI Pilot 2: Flight Route → Import Route (KMZ/KML). Check the route on the controller before every flight.</p>
+
+  <div id="fly" class="hidden">
+    <h2>Fly from this app</h2>
+    <div class="dronecard" id="fl-status">Connect the drone to fly this mission from here.</div>
+    <div class="row hidden" id="fl-connect-row"><button class="btn" id="fl-connect">Connect drone</button></div>
+    <div class="flygrid">
+      <button class="btn" id="fl-upload" disabled>Upload to drone</button>
+      <button class="btn go" id="fl-start" disabled>Start</button>
+      <button class="btn" id="fl-pause" disabled>Pause</button>
+      <button class="btn" id="fl-resume" disabled>Resume</button>
+      <button class="btn halt" id="fl-stop" disabled>Stop</button>
+      <button class="btn" id="fl-home" disabled>Return home</button>
+    </div>
+    <p class="hint" id="fl-msg"></p>
+    <p class="foot">The pause button on the controller stops a mission at any time. Close DJI Pilot 2 while flying from here.</p>
+  </div>
 </aside>
 
 <div class="mapwrap">
@@ -206,6 +233,13 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid 
     <button class="btn" id="locate">My location</button>
     <button class="btn" id="basemap">Street map</button>
     <button class="btn" id="btn3d">3D view</button>
+  </div>
+  <div id="flybar" class="hidden">
+    <span id="fb-text"></span>
+    <button class="btn" id="fb-pause">Pause</button>
+    <button class="btn" id="fb-resume">Resume</button>
+    <button class="btn halt" id="fb-stop">Stop</button>
+    <button class="btn" id="fb-home">Return home</button>
   </div>
   <div id="view3d" class="hidden">
     <div id="v3-canvas"></div>
@@ -594,7 +628,7 @@ function update(){
   const st = $("stats"), warns = [];
   if (!plan){
     st.innerHTML = `<div class="stat" style="grid-column:span 3;border:0"><span>${state.mode==="grid" ? "Place at least 3 corners on the map to see the route." : "Tap the map to set the orbit center."}</span></div>`;
-    $("warns").innerHTML = ""; $("export").disabled = true; queue3D(); return;
+    $("warns").innerHTML = ""; $("export").disabled = true; queue3D(); try { renderFly(); } catch {} return;
   }
   const cells = plan.kind==="grid"
     ? [[`${plan.gsd.toFixed(2)} cm`,"GSD per pixel"],[plan.photos,"photos"],[plan.lines,"flight lines"],
@@ -616,6 +650,7 @@ function update(){
   $("warns").innerHTML = warns.map(w=>`<li>${w}</li>`).join("");
   $("export").disabled = false;
   queue3D();
+  try { renderFly(); } catch {}
 }
 
 /* ===== 3D view ===== */
@@ -822,11 +857,8 @@ map.on("locationerror", ()=> alert("Couldn’t get your location. Check the brow
 
 /* Export */
 $("export").onclick = async ()=>{
-  const plan = state.plan; if (!plan) return;
-  const name = $("name").value.trim() || "mission";
-  const { template, waylines } = buildWPML(plan, { name, safe:num("s-safe",30), finish:$("s-finish").value }, drone);
-  const zip = new JSZip(), w = zip.folder("wpmz");
-  w.file("template.kml", template); w.file("waylines.wpml", waylines);
+  if (!state.plan) return;
+  const { zip, name } = await kmzZip();
   if (IN_APP){
     const b64 = await zip.generateAsync({ type:"base64", compression:"DEFLATE" });
     const r = String(window.Android.saveKmz(name, b64));
@@ -927,9 +959,124 @@ $("dr-center").onclick = ()=>record("center");
 $("dr-height").onclick = ()=>record("height");
 
 /* Called by the Android app */
-window.onDrone = d => { state.drone = d; if (state.recording && droneReady()) state.recording.add(d); renderDrone(); };
+window.onDrone = d => { state.drone = d; if (state.recording && droneReady()) state.recording.add(d); renderDrone(); try { renderFly(); } catch {} };
 if (IN_APP && window.Android.droneState){ try { state.drone = JSON.parse(window.Android.droneState()); } catch {} }
 renderDrone();
+
+/* ===== Fly from this app (Android app only) ===== */
+const MISSION_TEXT = {
+  NONE:"No mission on the drone yet", IDLE:"No mission running", READY:"Ready to start", UPLOADING:"Uploading",
+  PREPARING:"Preparing to fly", ENTER_WAYLINE:"Flying to the start of the route", EXECUTING:"Flying the mission",
+  INTERRUPTED:"Paused (hovering)", RECOVERING:"Resuming", RETURN_TO_START_POINT:"Returning to the start point",
+  FINISHED:"Mission finished", NOT_SUPPORTED:"This drone can’t run missions from this app", DISCONNECTED:"Drone disconnected",
+  UNKNOWN:"Mission status unknown"
+};
+const FLYING_STATES = new Set(["PREPARING","ENTER_WAYLINE","EXECUTING","INTERRUPTED","RECOVERING","RETURN_TO_START_POINT"]);
+
+/* Fingerprint of the plan, so the app can tell when the uploaded mission no longer matches the screen */
+function planHash(){
+  const p = state.plan; if (!p) return "";
+  const s = JSON.stringify([p.wps.map(w=>[+w.lat.toFixed(7), +w.lng.toFixed(7), w.alt, w.heading, w.actions]), p.speed, num("s-safe",30), $("s-finish").value]);
+  let h = 5381; for (let i=0;i<s.length;i++) h = ((h<<5) + h + s.charCodeAt(i)) | 0;
+  return (h>>>0).toString(16) + "-" + p.wps.length;
+}
+
+function renderFly(){
+  const box = $("fly"); box.classList.toggle("hidden", !IN_APP);
+  if (!IN_APP) return;
+  const d = state.drone || {}, m = d.mission || {}, p = state.plan;
+  const conn = d.sdk==="registered" && !!d.conn, st = m.state || "NONE", busy = !!m.busy, flying = FLYING_STATES.has(st);
+  const stale = !!m.uploaded && !!p && m.key !== planHash();
+  $("fl-connect-row").classList.toggle("hidden", !(!d.sdk || d.sdk==="idle") || !!d.err);
+
+  let html;
+  if (!conn){
+    html = d.sdk==="starting" ? "Connecting to DJI…"
+         : d.sdk==="error" || d.err ? `<b>Drone not available.</b> ${esc(d.err || "")}`
+         : d.sdk==="registered" ? "<b>No drone found.</b> Make sure DJI Pilot 2 is closed and the drone is on."
+         : "Connect the drone to fly this mission from here.";
+  } else {
+    const parts = [];
+    if (m.busy==="upload" && m.progress!=null) parts.push(`<b>Uploading ${Math.round(m.progress)}%</b>`);
+    else parts.push(`<b>${MISSION_TEXT[st] || st}</b>`);
+    if (flying && m.wp!=null && p) parts.push(`waypoint ${Math.min(m.wp+1, p.wps.length)} of ${p.wps.length}`);
+    if (d.battery!=null) parts.push(`battery ${d.battery}%`);
+    if (d.sats!=null) parts.push(`GPS ${d.sats}`);
+    if (isFinite(d.alt)) parts.push(`${d.alt.toFixed(0)} m`);
+    html = parts.join(" · ");
+  }
+  $("fl-status").innerHTML = html;
+
+  const homeBlocked = d.mode==="GO_HOME" || d.mode==="AUTO_LANDING";
+  $("fl-upload").disabled = !conn || busy || flying || !p;
+  $("fl-start").disabled  = !conn || busy || flying || !m.uploaded || stale || !p || homeBlocked;
+  $("fl-pause").disabled  = !conn || busy || !(st==="EXECUTING" || st==="ENTER_WAYLINE" || st==="RECOVERING");
+  $("fl-resume").disabled = !conn || busy || st!=="INTERRUPTED";
+  $("fl-stop").disabled   = !conn || busy || !flying;
+  $("fl-home").disabled   = !conn || busy || !d.flying || d.mode==="GO_HOME";
+  $("fl-upload").textContent = m.uploaded && !stale ? "Upload again" : "Upload to drone";
+
+  // Floating mission bar on the map, so Pause and Stop are always in reach while flying
+  const showBar = conn && (flying || d.mode==="GO_HOME");
+  $("flybar").classList.toggle("hidden", !showBar);
+  if (showBar){
+    $("fb-text").textContent = (d.mode==="GO_HOME" && !flying ? "Returning home" : (MISSION_TEXT[st] || st))
+      + (flying && m.wp!=null && p ? ` · ${Math.min(m.wp+1, p.wps.length)}/${p.wps.length}` : "")
+      + (d.battery!=null ? ` · ${d.battery}%` : "");
+    ["pause","resume","stop","home"].forEach(k=>{ $("fb-"+k).disabled = $("fl-"+k).disabled; });
+    $("fb-pause").classList.toggle("hidden", st==="INTERRUPTED");
+    $("fb-resume").classList.toggle("hidden", st!=="INTERRUPTED");
+  }
+  // Live drone position on the map
+  if (conn && isFinite(d.lat) && isFinite(d.lng)){
+    if (!state.droneMarker) state.droneMarker = L.marker([d.lat, d.lng], { interactive:false, zIndexOffset:1000,
+      icon:L.divIcon({ className:"", html:'<div class="dronepin" title="Drone"></div>', iconSize:[18,18], iconAnchor:[9,9] }) }).addTo(map);
+    else state.droneMarker.setLatLng([d.lat, d.lng]);
+  } else if (state.droneMarker){ map.removeLayer(state.droneMarker); state.droneMarker = null; }
+
+  const msg = $("fl-msg");
+  if (conn && stale && !flying){ msg.textContent = "You changed the plan after uploading. Upload again before starting."; msg.className = "hint err"; }
+  else if (m.msg){ msg.textContent = m.msg; msg.className = "hint" + (m.err ? " err" : ""); }
+  else { msg.textContent = conn && !m.uploaded ? "Step 1: upload the mission. Step 2: check the route, then Start." : ""; msg.className = "hint"; }
+}
+
+async function kmzZip(){
+  const name = $("name").value.trim() || "mission";
+  const { template, waylines } = buildWPML(state.plan, { name, safe:num("s-safe",30), finish:$("s-finish").value }, drone);
+  const zip = new JSZip(), w = zip.folder("wpmz");
+  w.file("template.kml", template); w.file("waylines.wpml", waylines);
+  return { zip, name };
+}
+
+$("fl-connect").onclick = ()=>$("dr-connect").onclick();
+$("fl-upload").onclick = async ()=>{
+  if (!state.plan) return;
+  const { zip } = await kmzZip();
+  const b64 = await zip.generateAsync({ type:"base64", compression:"DEFLATE" });
+  try { window.Android.uploadMission(b64, planHash()); } catch {}
+};
+$("fl-start").onclick = ()=>{
+  const d = state.drone || {}, p = state.plan; if (!p) return;
+  const checks = [];
+  if (d.sats!=null && d.sats < 10) checks.push(`GPS is weak (${d.sats} satellites). Wait for at least 10.`);
+  const need = Math.min(95, Math.ceil(p.duration/(35*60)*100) + 25);
+  if (d.battery!=null && d.battery < need) checks.push(`Battery is at ${d.battery}%. This mission takes about ${fmtTime(p.duration)}, so ${need}% or more is safer.`);
+  if (droneReady()){
+    const q = makeProj(d).fwd(p.wps[0]), far = Math.hypot(q.x, q.y);
+    if (far > 1000) checks.push(`The route starts ${(far/1000).toFixed(1)} km from the drone. Check you’re at the right site.`);
+  }
+  const how = d.flying ? "The drone will fly to the start of the route"
+                       : `The drone will take off, climb to ${num("s-safe",30)} m, fly to the start of the route`;
+  const text = (checks.length ? "Check first:\n• " + checks.join("\n• ") + "\n\n" : "")
+    + `${how} and fly the mission on its own (about ${fmtTime(p.duration)}).\n\n`
+    + "Keep your hands on the sticks. To stop it at any time, press the pause button on the controller or tap Pause.\n\nStart the mission?";
+  if (confirm(text)) { try { window.Android.startMission(); } catch {} }
+};
+$("fl-pause").onclick  = ()=>{ try { window.Android.pauseMission(); } catch {} };
+$("fl-resume").onclick = ()=>{ try { window.Android.resumeMission(); } catch {} };
+$("fl-stop").onclick   = ()=>{ if (confirm("Stop the mission? The drone will hover where it is, and you can fly it manually or tap Return home.")) { try { window.Android.stopMission(); } catch {} } };
+["pause","resume","stop","home"].forEach(k=>{ $("fb-"+k).onclick = ()=>$("fl-"+k).onclick(); });
+$("fl-home").onclick   = ()=>{ if (confirm("Send the drone home? It will climb to its return-to-home altitude and fly back to the home point.")) { try { window.Android.goHome(); } catch {} } };
 
 /* ===== Autosave: the plan survives closing the app or switching to Pilot 2 ===== */
 const SAVE_KEY = "inspect4d-planner-v1";

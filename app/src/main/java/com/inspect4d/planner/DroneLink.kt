@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import dji.open.pilot.client.manager.ServerState
+import dji.sdk.keyvalue.key.BatteryKey
 import dji.sdk.keyvalue.key.FlightControllerKey
 import dji.v5.common.error.IDJIError
 import dji.v5.common.register.DJISDKInitEvent
@@ -34,6 +35,8 @@ object DroneLink {
     @Volatile private var lng = Double.NaN
     @Volatile private var alt = Double.NaN         // metres above the takeoff point
     @Volatile private var sats = -1
+    @Volatile private var battery = -1           // percent
+    @Volatile private var flightMode = ""
 
     private var started = false
     private var initDone = false
@@ -45,6 +48,11 @@ object DroneLink {
     private fun changed() {
         main.post { onChange?.invoke() }
     }
+
+    /** For MissionLink: tell the page something changed. */
+    fun notifyChanged() = changed()
+
+    fun isConnected(): Boolean = sdkState == "registered" && connected
 
     private fun fail(message: String) {
         sdkState = "error"
@@ -78,6 +86,7 @@ object DroneLink {
                     sdkState = "registered"
                     sdkError = null
                     startListening()
+                    safely("missions") { MissionLink.startListening() }
                     changed()
                 }
 
@@ -162,6 +171,18 @@ object DroneLink {
                 changed()
             }
         }
+        safely("battery") {
+            BatteryKey.KeyChargeRemainingInPercent.create().listen(holder) { v ->
+                battery = v ?: -1
+                changed()
+            }
+        }
+        safely("flight mode") {
+            FlightControllerKey.KeyFlightMode.create().listen(holder) { v ->
+                flightMode = v?.name ?: ""
+                changed()
+            }
+        }
         safely("satellites") {
             FlightControllerKey.KeyGPSSatelliteCount.create().listen(holder) { v ->
                 sats = v ?: -1
@@ -185,6 +206,9 @@ object DroneLink {
         num("lng", lng)
         num("alt", alt)
         if (sats >= 0) o.put("sats", sats)
+        if (battery >= 0) o.put("battery", battery)
+        if (flightMode.isNotEmpty()) o.put("mode", flightMode)
+        try { MissionLink.putJson(o) } catch (_: Throwable) {}
         return o.toString()
     }
 }

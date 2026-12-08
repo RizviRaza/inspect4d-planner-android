@@ -17,8 +17,8 @@ android {
         minSdk = 24
         targetSdk = 34
         // Must stay higher than any version already installed, or Android refuses the update
-        versionCode = 7
-        versionName = "1.5"
+        versionCode = 8
+        versionName = "1.6"
         manifestPlaceholders["API_KEY"] = djiKey
         buildConfigField("String", "DJI_KEY_SET", if (djiKey.isEmpty()) "\"no\"" else "\"yes\"")
         ndk {
