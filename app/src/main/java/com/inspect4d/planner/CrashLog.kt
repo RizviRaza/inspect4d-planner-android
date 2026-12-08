@@ -2,6 +2,7 @@ package com.inspect4d.planner
 
 import android.content.Context
 import android.os.Build
+import android.os.Looper
 import java.io.File
 import java.io.PrintWriter
 import java.io.StringWriter
@@ -16,9 +17,25 @@ object CrashLog {
     private const val PREFS = "inspect4d_crash"
     private const val LAST_LAUNCH = "last_launch_ms"
 
+    /** Set by the visible activity: shows a report right away when the DJI SDK fails without closing the app. */
+    @Volatile var onSdkFailure: ((String) -> Unit)? = null
+
     fun install(ctx: Context) {
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            // An error on one of the DJI SDK's background threads shouldn't close the planner:
+            // turn drone features off, show the report, and keep the app running.
+            if (thread.name.startsWith("DJI") && thread !== Looper.getMainLooper().thread) {
+                try {
+                    val trace = StringWriter().also { error.printStackTrace(PrintWriter(it)) }.toString()
+                    val report = header() + "Where: DJI SDK thread \"${thread.name}\"\n\n" + trace
+                    DroneLink.sdkFailed(error)
+                    val show = onSdkFailure
+                    if (show != null) show(report) else File(ctx.filesDir, FILE).writeText(report)
+                } catch (_: Throwable) {
+                }
+                return@setDefaultUncaughtExceptionHandler
+            }
             save(ctx, "thread \"${thread.name}\"", error)
             previous?.uncaughtException(thread, error)
         }
@@ -54,7 +71,8 @@ object CrashLog {
         }
         if (javaCrash == null && crashAt < 0) return null
 
-        val sb = StringBuilder(header())
+        val sb = StringBuilder()
+        if (javaCrash?.startsWith("Inspect4D Planner") != true) sb.append(header())
         if (javaCrash != null) sb.append("\n").append(javaCrash).append("\n")
         if (crashAt >= 0) {
             sb.append("\n--- App log around the crash ---\n")

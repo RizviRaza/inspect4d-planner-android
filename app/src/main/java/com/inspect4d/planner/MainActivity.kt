@@ -129,9 +129,9 @@ class MainActivity : Activity() {
         }.start()
     }
 
-    private fun showReport(text: String) {
+    private fun showReport(text: String, sdkOnly: Boolean = false) {
         AlertDialog.Builder(this)
-            .setTitle("The app closed unexpectedly last time")
+            .setTitle(if (sdkOnly) "The drone connection failed" else "The app closed unexpectedly last time")
             .setMessage(
                 "Please save this report and send it to your developer so it can be fixed. " +
                     "Map Plan works as normal.\n\n" + text.take(1500)
@@ -238,6 +238,7 @@ class MainActivity : Activity() {
         super.onResume()
         web.onResume()
         DroneLink.onChange = { telemetryDirty = true }
+        CrashLog.onSdkFailure = { report -> runOnUiThread { if (!isFinishing) showReport(report, sdkOnly = true) } }
         telemetryDirty = true
         main.removeCallbacks(telemetryPump)
         main.post(telemetryPump)
@@ -245,6 +246,7 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         DroneLink.onChange = null
+        CrashLog.onSdkFailure = null
         main.removeCallbacks(telemetryPump)
         web.onPause()
         super.onPause()

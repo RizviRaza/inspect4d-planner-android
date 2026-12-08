@@ -119,6 +119,11 @@ object DroneLink {
         }
     }
 
+    /** Called when the SDK throws on one of its own threads (see CrashLog). */
+    fun sdkFailed(error: Throwable) {
+        fail("The DJI SDK hit an error and drone features were turned off: ${error.javaClass.simpleName}: ${error.message}. Map Plan still works.")
+    }
+
     private fun safely(what: String, block: () -> Unit) {
         try {
             block()
