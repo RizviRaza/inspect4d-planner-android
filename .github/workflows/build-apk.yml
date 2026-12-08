@@ -13,9 +13,20 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - uses: gradle/actions/setup-gradle@v3
-      - name: Build debug APK
-        run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build APK
+        env:
+          DJI_API_KEY: ${{ secrets.DJI_API_KEY }}
+        run: |
+          chmod +x gradlew
+          if [ -n "$DJI_API_KEY" ]; then
+            ./gradlew assembleDebug --no-daemon --stacktrace -PDJI_API_KEY="$DJI_API_KEY"
+          else
+            if ! grep -qE '^DJI_API_KEY=.+' gradle.properties; then
+              echo "::warning::No DJI app key (GitHub secret DJI_API_KEY or gradle.properties). Map Plan works; recording with the drone won't connect."
+            fi
+            ./gradlew assembleDebug --no-daemon --stacktrace
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: inspect4d-planner-apk
