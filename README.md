@@ -25,10 +25,27 @@ Plan Mavic 3E mapping missions on the DJI RC Pro Enterprise and hand them to DJI
 3. Files land in `Download/Inspect4D/`. In DJI Pilot 2: **Flight Route → Import Route (KMZ/KML)** and pick the file.
 4. Review the route in Pilot 2 before flying. Your plan in Inspect4D is saved automatically, so you can switch apps freely.
 
+## Setting the orbit center and height with the drone
+Use this when the map imagery doesn't line up with the real structure.
+
+**One-time setup: DJI app key.** Create an app at developer.dji.com (Mobile SDK, Android, package name `com.inspect4d.planner`) and copy its App Key. Either add it on GitHub as a repository secret named `DJI_API_KEY` (Settings → Secrets and variables → Actions), or paste it after `DJI_API_KEY=` in `gradle.properties`. The controller needs internet the first time you connect, so DJI can register the app.
+
+**On site:**
+1. Close DJI Pilot 2 (only one app can talk to the drone at a time), power on the drone, open Inspect4D, and choose Orbit.
+2. Tap **Connect drone** and wait for "Connected".
+3. Take off from the spot you'll fly the mission from. Hover straight over the center of the structure and tap **Record center**. Hold still for 3 seconds.
+4. Fly to the height you want for the top ring and tap **Record height**. Hold still for 3 seconds.
+5. Land, tap **Save KMZ to controller**, close Inspect4D, and fly the route in DJI Pilot 2 from the same takeoff spot.
+
+**If the app ever closes unexpectedly**, the next launch shows a report. Tap **Save report** (it goes to `Download/Inspect4D`) and send it to your developer. If the DJI SDK itself crashes while loading, drone features turn off for that version so the planner keeps working.
+
 ## Project layout
 - `app/src/main/assets/index.html`: the planner itself (same code as the desktop HTML, with libraries and fonts bundled for offline use)
 - `app/src/main/java/.../MainActivity.kt`: hosts the planner, saves KMZ files, location permission
 - `app/src/main/java/.../TileCache.kt`: stores map tiles on the controller for offline use
+- `app/src/main/java/.../DroneLink.kt`: DJI Mobile SDK v5.21.0 connection, started by the Connect drone button
+- `app/src/main/java/.../SdkGuard.kt`, `CrashLog.kt`: keep the app usable if the SDK crashes, and report why
+- `app/src/main/java/.../PlannerApp.kt`, `UsbAttachActivity.kt`: SDK loading and the USB link, as in DJI's sample
 - `keystore/inspect4d.jks`: fixed signing key so new builds install over old ones (keep the repository private)
 
 ## Updating the planner

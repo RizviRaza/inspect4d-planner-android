@@ -4,6 +4,8 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.ApplicationInfo
@@ -11,6 +13,8 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.provider.MediaStore
 import android.util.Base64
 import android.view.WindowManager
@@ -31,13 +35,27 @@ import java.io.IOException
  * - Serves bundled files from https://appassets.androidplatform.net/assets/
  * - Caches satellite tiles on the controller so the map works offline on site
  * - Saves exported KMZ files to Download/Inspect4D for DJI Pilot 2 to import
+ * - Connects to the drone on request, so the orbit center and height can be recorded by flying
  */
 class MainActivity : Activity() {
 
     private lateinit var web: WebView
     private lateinit var tiles: TileCache
+    private val main = Handler(Looper.getMainLooper())
+    private var telemetryDirty = true
     private var pendingGeoOrigin: String? = null
     private var pendingGeoCallback: GeolocationPermissions.Callback? = null
+
+    /** Sends drone status to the page at most 10 times a second, only while it changes. */
+    private val telemetryPump = object : Runnable {
+        override fun run() {
+            if (telemetryDirty) {
+                telemetryDirty = false
+                js("window.onDrone && window.onDrone(${DroneLink.toJson()})")
+            }
+            main.postDelayed(this, 100)
+        }
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -66,6 +84,10 @@ class MainActivity : Activity() {
         web.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
                 assets.shouldInterceptRequest(request.url) ?: tiles.intercept(request)
+
+            override fun onPageFinished(view: WebView, url: String?) {
+                telemetryDirty = true
+            }
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 if (request.url.host == ASSET_HOST) return false
@@ -99,6 +121,36 @@ class MainActivity : Activity() {
         }
 
         web.loadUrl("https://$ASSET_HOST/assets/index.html")
+
+        // If the app crashed last time, show what happened so it can be fixed
+        Thread {
+            val report = try { CrashLog.checkPreviousRun(applicationContext) } catch (_: Throwable) { null }
+            if (report != null) runOnUiThread { if (!isFinishing) showReport(report) }
+        }.start()
+    }
+
+    private fun showReport(text: String) {
+        AlertDialog.Builder(this)
+            .setTitle("The app closed unexpectedly last time")
+            .setMessage(
+                "Please save this report and send it to your developer so it can be fixed. " +
+                    "Map Plan works as normal.\n\n" + text.take(1500)
+            )
+            .setPositiveButton("Save report") { _, _ ->
+                val path = try {
+                    saveToDownloads("crash-report-${System.currentTimeMillis() / 1000}.txt", text.toByteArray(), "text/plain")
+                } catch (e: Exception) {
+                    "error: ${e.message}"
+                }
+                Toast.makeText(this, "Saved to $path", Toast.LENGTH_LONG).show()
+            }
+            .setNeutralButton("Copy") { _, _ ->
+                val cb = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+                cb.setPrimaryClip(ClipData.newPlainText("Inspect4D crash report", text))
+                Toast.makeText(this, "Report copied", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Close", null)
+            .show()
     }
 
     private fun hasLocationPermission(): Boolean =
@@ -131,6 +183,18 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun clearCache() = tiles.clear()
+
+        @JavascriptInterface
+        fun connectDrone() {
+            runOnUiThread { DroneLink.start(application) }
+        }
+
+        @JavascriptInterface
+        fun droneState(): String = DroneLink.toJson()
+    }
+
+    private fun js(code: String) {
+        main.post { web.evaluateJavascript(code, null) }
     }
 
     private fun cleanName(name: String): String {
@@ -173,9 +237,15 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         web.onResume()
+        DroneLink.onChange = { telemetryDirty = true }
+        telemetryDirty = true
+        main.removeCallbacks(telemetryPump)
+        main.post(telemetryPump)
     }
 
     override fun onPause() {
+        DroneLink.onChange = null
+        main.removeCallbacks(telemetryPump)
         web.onPause()
         super.onPause()
     }

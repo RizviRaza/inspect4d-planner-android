@@ -65,6 +65,10 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid 
 .vtx{width:14px;height:14px;border-radius:50%;background:var(--accent);border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
 .startpin{width:22px;height:22px;border-radius:50%;background:#fff;color:#111;border:3px solid var(--accent);font:700 11px var(--font);display:grid;place-items:center}
 .hidden{display:none}
+.recpin{width:20px;height:20px;border-radius:50%;background:var(--route);color:#fff;border:2px solid #fff;font:700 11px var(--font);display:grid;place-items:center;box-shadow:0 1px 3px rgba(0,0,0,.45)}
+.dronecard{border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px;margin:8px 0 4px;background:var(--field)}
+.dronecard b{color:var(--ink)}
+.dronecard .ok{color:#14915A}
 #view3d{position:absolute;inset:0;z-index:1100;background:var(--bg)}
 #v3-canvas{position:absolute;inset:0}
 #v3-canvas canvas{display:block;width:100%;height:100%;cursor:grab}
@@ -135,6 +139,19 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid 
   <div id="orbit-panel" class="hidden">
     <p class="hint">Tap the map on the structure to set the orbit center. Drag to adjust. Use for cell towers and single buildings.</p>
     <div class="row"><button class="btn" id="clear-o">Clear center</button></div>
+    <h2>Center and height from the drone</h2>
+    <p class="hint">If the map is off, use the drone. Hover straight over the center of the structure and tap Record center. Then fly to the height you want for the top ring and tap Record height. Each button measures the drone’s position over 3 seconds, so hold it steady.</p>
+    <div class="dronecard" id="drone-status">Recording with the drone works in the Inspect4D app on the controller.</div>
+    <div id="dr-buttons" class="hidden">
+      <div class="row"><button class="btn" id="dr-connect">Connect drone</button></div>
+      <div class="row" style="margin-top:8px"><button class="btn" id="dr-center" disabled>Record center</button><button class="btn" id="dr-height" disabled>Record height</button></div>
+      <div class="grid2" style="margin-top:8px">
+        <label class="check"><input type="checkbox" id="dr-to-top" checked> Use the height for the highest ring</label>
+        <label class="check"><input type="checkbox" id="dr-to-struct" checked> Use the height for the structure height</label>
+      </div>
+    </div>
+    <p class="hint" id="dr-msg"></p>
+    <p class="hint">Heights are measured from where the drone took off, so fly the orbit mission from the same takeoff spot.</p>
     <h2>Orbit settings</h2>
     <div class="grid2">
       <label>Orbit radius (m)<input type="number" id="o-radius" value="30" min="5"></label>
@@ -773,7 +790,7 @@ map.on("click", e=>{
 });
 $("undo").onclick = ()=>{ state.poly.pop(); renderEdit(); update(); };
 $("clear").onclick = ()=>{ state.poly=[]; renderEdit(); update(); };
-$("clear-o").onclick = ()=>{ state.center=null; renderEdit(); update(); };
+$("clear-o").onclick = ()=>{ state.center=null; state.recorded = state.recorded ? { ...state.recorded, center:null } : null; renderRecorded(); renderEdit(); update(); };
 $("g-auto").onclick = ()=>{ $("g-angle").value = longestEdgeBearing(state.poly.map(p=>({lat:p.lat,lng:p.lng}))); update(); };
 
 function setMode(m){
@@ -822,6 +839,98 @@ $("export").onclick = async ()=>{
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href), 2000);
 };
 
+/* ===== Center and height recorded with the drone (Android app only) ===== */
+state.drone = null; state.recording = null;
+const recordedLayer = L.layerGroup().addTo(map);
+
+function droneReady(){ const d=state.drone; return !!(d && d.sdk==="registered" && d.conn && isFinite(d.lat) && isFinite(d.lng) && isFinite(d.alt)); }
+function renderDrone(){
+  const d = state.drone, el = $("drone-status");
+  let html, canConnect = false;
+  if (!IN_APP) html = "Recording with the drone works in the Inspect4D app on the controller.";
+  else if (!d || d.sdk==="idle"){
+    html = d && d.err ? `<b>Drone features are off.</b> ${esc(d.err)}` : "Not connected. Close DJI Pilot 2 first, then tap Connect drone.";
+    canConnect = !(d && d.err);
+  }
+  else if (d.sdk==="starting") html = "Connecting to DJI…";
+  else if (d.sdk==="error") html = `<b>Couldn’t connect.</b> ${esc(d.err||"")}`;
+  else if (!d.conn) html = "<b>No drone found.</b> Make sure DJI Pilot 2 is closed and the drone is on.";
+  else {
+    html = `<b class="ok">● Connected</b> · GPS ${d.sats ?? "–"} satellites · ` +
+      (isFinite(d.alt) ? `${d.alt.toFixed(1)} m above takeoff` : "waiting for altitude");
+    if (d.sats!=null && d.sats < 10) html += "<br>Weak GPS. Wait for at least 10 satellites before recording.";
+  }
+  el.innerHTML = html;
+  $("dr-connect").classList.toggle("hidden", !(IN_APP && canConnect));
+  const busy = !!state.recording;
+  $("dr-center").disabled = !droneReady() || busy;
+  $("dr-height").disabled = !droneReady() || busy || !state.drone.flying;
+  $("dr-buttons").classList.toggle("hidden", !IN_APP);
+}
+function drMsg(t){ $("dr-msg").textContent = t || ""; }
+
+/* Average the drone's position or height over a few seconds while it hovers, to smooth out GPS jitter */
+function record(kind){
+  if (!droneReady() || state.recording) return;
+  const samples = [], last = { lat:null, lng:null, alt:null };
+  state.recording = { kind, add(d){
+    if (d.lat===last.lat && d.lng===last.lng && d.alt===last.alt) return;
+    last.lat=d.lat; last.lng=d.lng; last.alt=d.alt; samples.push({ lat:d.lat, lng:d.lng, alt:d.alt });
+  }};
+  state.recording.add(state.drone);
+  renderDrone();
+  let left = 3;
+  drMsg(`Recording… hold the drone still (${left} s)`);
+  const tick = setInterval(()=>{
+    left--;
+    if (left > 0){ drMsg(`Recording… hold the drone still (${left} s)`); return; }
+    clearInterval(tick);
+    state.recording = null;
+    finishRecording(kind, samples);
+    renderDrone();
+  }, 1000);
+}
+function finishRecording(kind, samples){
+  if (!samples.length || !droneReady()){ drMsg("The drone disconnected while recording. Try again."); return; }
+  // Median, not mean: one stray GPS or barometer reading can't pull the result
+  const med = k => { const v = samples.map(p=>p[k]).sort((x,y)=>x-y), m = v.length>>1; return v.length%2 ? v[m] : (v[m-1]+v[m])/2; };
+  const lat = med("lat"), lng = med("lng"), alt = med("alt");
+  const P = makeProj({lat,lng}), spread = Math.max(...samples.map(p=>{ const q=P.fwd(p); return Math.hypot(q.x,q.y); }));
+  const altSpread = Math.max(...samples.map(p=>Math.abs(p.alt-alt)));
+  const warn = (kind==="center" && spread > 2) ? ` The drone drifted ${spread.toFixed(1)} m while recording; record again if it wasn’t steady.`
+             : (kind==="height" && altSpread > 1) ? ` The height changed by ${altSpread.toFixed(1)} m while recording; record again if it wasn’t steady.` : "";
+  if (kind==="center"){
+    state.center = L.latLng(lat, lng);
+    state.recorded = { ...(state.recorded||{}), center:[lat,lng] };
+    renderEdit(); update();
+    if (!map.getBounds().contains(state.center) || map.getZoom() < 17) map.setView(state.center, Math.max(map.getZoom(), 18));
+    drMsg(`Center recorded from the drone’s position.` + warn);
+  } else {
+    const h = Math.round(alt*10)/10, set = [];
+    if ($("dr-to-top").checked){ $("o-top").value = h; set.push("highest ring"); }
+    if ($("dr-to-struct").checked){ $("o-height").value = h; set.push("structure height"); }
+    state.recorded = { ...(state.recorded||{}), height:h };
+    renderEdit(); update();
+    drMsg((set.length ? `${set.join(" and ").replace(/^./, m=>m.toUpperCase())} set to ${h} m above takeoff.` : `Recorded ${h} m above takeoff, but neither box below is ticked, so nothing changed.`) + warn);
+  }
+  renderRecorded();
+}
+function renderRecorded(){
+  recordedLayer.clearLayers();
+  const c = state.recorded && state.recorded.center; if (!c) return;
+  L.marker(c, { interactive:false, zIndexOffset:500,
+    icon:L.divIcon({ className:"", html:'<div class="recpin" title="Recorded center">D</div>', iconSize:[20,20], iconAnchor:[10,10] }) }).addTo(recordedLayer);
+}
+
+$("dr-connect").onclick = ()=>{ try { window.Android.connectDrone(); } catch {} drMsg(""); state.drone = { ...(state.drone||{}), sdk:"starting" }; renderDrone(); };
+$("dr-center").onclick = ()=>record("center");
+$("dr-height").onclick = ()=>record("height");
+
+/* Called by the Android app */
+window.onDrone = d => { state.drone = d; if (state.recording && droneReady()) state.recording.add(d); renderDrone(); };
+if (IN_APP && window.Android.droneState){ try { state.drone = JSON.parse(window.Android.droneState()); } catch {} }
+renderDrone();
+
 /* ===== Autosave: the plan survives closing the app or switching to Pilot 2 ===== */
 const SAVE_KEY = "inspect4d-planner-v1";
 let restoring = false;
@@ -832,19 +941,21 @@ function saveState(){
     document.querySelectorAll("aside input, aside select").forEach(el=>{ fields[el.id] = el.type==="checkbox" ? el.checked : el.value; });
     const c = map.getCenter();
     localStorage.setItem(SAVE_KEY, JSON.stringify({ mode:state.mode, poly:state.poly.map(p=>[p.lat,p.lng]),
-      center: state.center ? [state.center.lat, state.center.lng] : null, fields, view:[c.lat, c.lng, map.getZoom()] }));
+      center: state.center ? [state.center.lat, state.center.lng] : null, recorded: state.recorded || null, fields, view:[c.lat, c.lng, map.getZoom()] }));
   } catch {}
 }
 function loadState(){
   try {
     const s = JSON.parse(localStorage.getItem(SAVE_KEY) || "null"); if (!s) return false;
     restoring = true;
+    state.recorded = s.recorded || null;
     Object.entries(s.fields||{}).forEach(([id,v])=>{ const el=$(id); if (!el) return; if (el.type==="checkbox") el.checked=!!v; else el.value=v; });
     state.poly = (s.poly||[]).map(([a,b])=>L.latLng(a,b));
     state.center = s.center ? L.latLng(s.center[0], s.center[1]) : null;
     if (s.view) map.setView([s.view[0], s.view[1]], s.view[2]);
     const aim = $("o-gmode").value==="aim"; $("o-aim-l").classList.toggle("hidden",!aim); $("o-pitch-l").classList.toggle("hidden",aim);
     restoring = false;
+    renderRecorded();
     setMode(s.mode==="orbit" ? "orbit" : "grid");
     return true;
   } catch { restoring = false; return false; }
